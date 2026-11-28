@@ -513,11 +513,21 @@ async function replaceTimelineVideo(page, position, filePath) {
   await openTimelineTab(page);
   await revealTimelineClips(page, where);
   await pauseBeforeClick(page, `clicking the Uploaded Video at the ${where}`);
-  const clicked = await clickUploadedVideoClip(page, where);
+  let clicked = await clickUploadedVideoClip(page, where);
+  if (!clicked) {
+    await revealTimelineClips(page, where);
+    clicked = await clickUploadedVideoClip(page, where);
+  }
   if (!clicked) {
     throw new Error(`The timeline has no Uploaded Video at the ${where}. Stopped before changing the timeline.`);
   }
-  const card = await waitUntilLoaded(page, async () => timelineVideoCard(page), "the Uploaded Video panel");
+  let card = await waitFor(async () => timelineVideoCard(page), 8000);
+  if (!card) {
+    logLine(`The Uploaded Video at the ${where} did not open. Scrolling to it and clicking again.`);
+    await revealTimelineClips(page, where);
+    await clickUploadedVideoClip(page, where);
+    card = await waitUntilLoaded(page, async () => timelineVideoCard(page), "the Uploaded Video panel");
+  }
   if (!card) throw new Error("The Uploaded Video panel did not open. Stopped before uploading.");
   const state = await readCardState(card);
   if (state.hasPreview) {
@@ -559,47 +569,72 @@ async function openTimelineTab(page) {
 
 async function revealTimelineClips(page, position) {
   const frame = await builderFrame(page);
-  for (let pass = 0; pass < 6; pass += 1) {
-    await frame.evaluate((toEnd) => {
-      for (const element of document.querySelectorAll("*")) {
-        if (element.scrollWidth > element.clientWidth + 24) {
-          element.scrollLeft = toEnd ? element.scrollWidth : 0;
+  const toEnd = position === "end";
+  for (let pass = 0; pass < 4; pass += 1) {
+    await frame.evaluate((end) => {
+      const norm = (value) => String(value || "").replace(/\s+/g, " ").trim();
+      const seen = new Set();
+      const scrollTo = (element) => {
+        if (!element || seen.has(element)) return;
+        if (element.scrollWidth <= element.clientWidth + 16) return;
+        seen.add(element);
+        element.scrollLeft = end ? element.scrollWidth : 0;
+      };
+      for (const element of document.querySelectorAll("div, span, li, h2, h3, p")) {
+        const text = norm(element.innerText);
+        if (!/video timeline|uploaded video/i.test(text) || text.length > 500) continue;
+        let node = element;
+        while (node && node !== document.body) {
+          scrollTo(node);
+          node = node.parentElement;
         }
       }
-    }, position === "end");
-    const point = await frame.evaluate(() => {
-      const label = [...document.querySelectorAll("div, span, h2, h3, p")].find((element) => {
-        const rect = element.getBoundingClientRect();
-        return /video timeline/i.test(element.innerText || "") && rect.width > 40 && rect.height > 8 && rect.height < 80;
+      for (const element of document.querySelectorAll("*")) scrollTo(element);
+    }, toEnd);
+    if (toEnd) {
+      const point = await frame.evaluate(() => {
+        const label = [...document.querySelectorAll("div, span, h2, h3, p")].find((element) => {
+          const rect = element.getBoundingClientRect();
+          return /video timeline/i.test(element.innerText || "") && rect.width > 40 && rect.height > 8 && rect.height < 80;
+        });
+        if (!label) return null;
+        const rect = label.getBoundingClientRect();
+        const x = Math.min(Math.max(rect.x + Math.min(rect.width / 2, 180), 12), window.innerWidth - 12);
+        const y = Math.min(Math.max(rect.bottom + 36, 12), window.innerHeight - 12);
+        return { x, y };
       });
-      if (!label) return null;
-      const rect = label.getBoundingClientRect();
-      return { x: rect.x + Math.min(rect.width / 2, 180), y: rect.bottom + 36 };
-    });
-    if (point && position === "end") {
-      const offset = await frameOffset(frame);
-      await page.mouse.move(offset.x + point.x, offset.y + Math.max(point.y, 80));
-      await page.mouse.wheel(900, 0);
+      if (point) {
+        const offset = await frameOffset(frame);
+        await page.mouse.move(offset.x + point.x, offset.y + point.y);
+        await page.keyboard.down("Shift").catch(() => {});
+        try {
+          await page.mouse.wheel(0, 800);
+        } finally {
+          await page.keyboard.up("Shift").catch(() => {});
+        }
+      }
     }
     await page.waitForTimeout(250);
   }
-  logLine(position === "end"
+  logLine(toEnd
     ? "Scrolled the timeline to the end."
     : "Scrolled the timeline to the start.");
 }
 
 async function clickUploadedVideoClip(page, position) {
   const frame = await builderFrame(page);
-  const point = await frame.evaluate((where) => {
+  const marked = await frame.evaluate((where) => {
+    const previous = document.querySelector("[data-glambot-target='timeline-clip']");
+    if (previous) previous.removeAttribute("data-glambot-target");
     const norm = (value) => String(value || "").replace(/\s+/g, " ").trim();
     const clips = [];
     for (const element of document.querySelectorAll("div, li, button, a")) {
       const text = norm(element.innerText);
       if (!/\buploaded video\b/i.test(text)) continue;
       if (/play back a single video/i.test(text)) continue;
-      if (text.length > 80) continue;
+      if (text.length > 140) continue;
       const rect = element.getBoundingClientRect();
-      if (rect.width < 36 || rect.height < 20 || rect.width > 320 || rect.height > 160) continue;
+      if (rect.width < 28 || rect.height < 16 || rect.width > 460 || rect.height > 220) continue;
       clips.push({ element, x: rect.x, area: rect.width * rect.height });
     }
     clips.sort((a, b) => a.area - b.area);
@@ -610,11 +645,38 @@ async function clickUploadedVideoClip(page, position) {
     }
     unique.sort((a, b) => a.x - b.x);
     const chosen = where === "start" ? unique[0] : unique[unique.length - 1];
-    if (!chosen) return null;
-    chosen.element.scrollIntoView({ block: "center", inline: "center" });
-    const rect = chosen.element.getBoundingClientRect();
-    return { x: rect.x + rect.width * 0.4, y: rect.y + rect.height * 0.65 };
+    if (!chosen) return false;
+    let node = chosen.element.parentElement;
+    while (node && node !== document.body) {
+      if (node.scrollWidth > node.clientWidth + 16) {
+        const clipRect = chosen.element.getBoundingClientRect();
+        const nodeRect = node.getBoundingClientRect();
+        const left = clipRect.left - nodeRect.left + node.scrollLeft;
+        node.scrollLeft = where === "start"
+          ? Math.max(0, left - 24)
+          : Math.max(0, left - node.clientWidth + clipRect.width + 24);
+      }
+      node = node.parentElement;
+    }
+    chosen.element.scrollIntoView({ block: "center", inline: "center", behavior: "auto" });
+    chosen.element.setAttribute("data-glambot-target", "timeline-clip");
+    return true;
   }, position);
+  if (!marked) return false;
+  await page.waitForTimeout(300);
+  const point = await frame.evaluate(() => {
+    const element = document.querySelector("[data-glambot-target='timeline-clip']");
+    if (!element) return null;
+    const rect = element.getBoundingClientRect();
+    const x = rect.x + rect.width * 0.35;
+    const y = rect.y + rect.height * 0.62;
+    if (x < 8 || y < 8 || x > window.innerWidth - 8 || y > window.innerHeight - 8) return null;
+    const hit = document.elementFromPoint(x, y);
+    const control = hit?.closest("button, a, svg");
+    const text = `${control?.innerText || ""} ${control?.getAttribute("aria-label") || ""} ${control?.className || ""}`.toLowerCase();
+    if (control && /×|✕|remove|delete|fa-times|fa-trash|fa-close/.test(text)) return null;
+    return { x, y };
+  });
   if (!point) return false;
   const offset = await frameOffset(frame);
   await page.mouse.click(offset.x + point.x, offset.y + point.y);
