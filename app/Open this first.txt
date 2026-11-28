@@ -4,14 +4,14 @@ The Creative Place LLC
 Google Chrome must be installed on this computer.
 
 Mac
-1. Unzip this folder. If an older VideoFX window is still open, quit it first.
+1. Unzip this folder.
 2. Double-click "MAC - Start VideoFX". The bottom corner should say Version 1.
 3. If macOS says it cannot be opened, right-click that file and choose Open.
 4. Leave the window open. The first open can take a few minutes.
 5. Paste your activation code into Activation.
 
 Windows
-1. Unzip this folder. If an older VideoFX window is still open, quit it first.
+1. Unzip this folder.
 2. Double-click "PC - Start VideoFX". The bottom corner should say Version 1.
 3. Leave the window open. The first open can take a few minutes.
 4. Paste your activation code into Activation.

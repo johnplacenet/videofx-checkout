@@ -25,10 +25,19 @@ if not errorlevel 1 (
     start "" "http://127.0.0.1:4177/"
     exit /b 0
   )
-  echo An older VideoFX is still open, so this file did not switch to it.
-  echo Quit that older window, then open PC - Start VideoFX again.
-  pause
-  exit /b 1
+  powershell -NoProfile -Command "try { $s = (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:4177/api/status -TimeoutSec 2).Content; if ($s -match '\"running\":true') { exit 2 } else { exit 0 } } catch { exit 0 }"
+  if errorlevel 2 (
+    echo VideoFX is still updating templates. Let that finish, then open PC - Start VideoFX again.
+    pause
+    exit /b 1
+  )
+  for /f "tokens=5" %%P in ('netstat -ano ^| findstr "127.0.0.1:4177" ^| findstr LISTENING') do taskkill /PID %%P /F >nul 2>&1
+  timeout /t 1 /nobreak >nul
+  powershell -NoProfile -Command "try { (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:4177/ -TimeoutSec 1) | Out-Null; exit 0 } catch { exit 1 }"
+  if not errorlevel 1 (
+    start "" "http://127.0.0.1:4177/"
+    exit /b 0
+  )
 )
 
 if not exist "%CD%\.node\node.exe" (

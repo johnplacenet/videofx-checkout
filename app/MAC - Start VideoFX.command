@@ -17,8 +17,27 @@ if curl -fsS -o /dev/null --max-time 2 "http://127.0.0.1:4177/"; then
     open "http://127.0.0.1:4177/"
     exit 0
   fi
-  osascript -e 'display dialog "An older VideoFX is still open, so this file did not switch to it. Quit that older window, then open MAC - Start VideoFX again." buttons {"OK"} default button "OK"'
-  exit 1
+  if curl -fsS --max-time 2 "http://127.0.0.1:4177/api/status" | grep -q '"running":true'; then
+    osascript -e 'display dialog "VideoFX is still updating templates. Let that finish, then open MAC - Start VideoFX again." buttons {"OK"} default button "OK"'
+    exit 1
+  fi
+  OLD_PID="$(lsof -nP -t -iTCP:4177 -sTCP:LISTEN 2>/dev/null | head -1)"
+  OLD_CMD="$(ps -p "$OLD_PID" -o command= 2>/dev/null || true)"
+  case "$OLD_CMD" in
+    *src/server.js*)
+      kill "$OLD_PID" 2>/dev/null || true
+      for _ in 1 2 3 4 5 6 7 8 9 10; do
+        if ! curl -fsS -o /dev/null --max-time 1 "http://127.0.0.1:4177/"; then
+          break
+        fi
+        sleep 0.3
+      done
+      ;;
+  esac
+  if curl -fsS -o /dev/null --max-time 1 "http://127.0.0.1:4177/"; then
+    open "http://127.0.0.1:4177/"
+    exit 0
+  fi
 fi
 
 NODE_DIR="$PWD/.node"
