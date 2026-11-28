@@ -19,13 +19,13 @@ The Creative Place LLC
 6. Under Master Settings, upload what you are changing.
    Overlay and Soundtrack are the two most people change. Upload those.
    Preview, Overlay Mask, and Resolution can be changed here too. Most people leave those the same for every event.
-   A video does not have to be an MP4 already. The app saves it as an MP4 and makes it small enough if it is over the limit.
+   A video does not have to be an MP4 already. If a file is too big or is not the right kind, the file row says so and says it is being changed. A video is saved as an MP4 under that slot's limit. Music over 5 MB is saved as an MP3 under 5 MB.
 
 7. Timeline, only if you use one.
    If the final video already has a clip at the end, check End and upload that file. If it has a clip at the start, check Start and upload that file. You can check both. Recorded clips stay as they are.
 
-8. Click 3, Update the templates, then Update All 18 Overlays.
-   Leave “Save changes automatically when the update finishes” checked. This usually takes about 4 or 5 minutes. When it finishes, you are done.
+8. Click 3, Update the templates, then Update.
+   Check a whole row, or click only the numbers you want. Leave “Save changes automatically when the update finishes” checked. This usually takes about 4 or 5 minutes when all 18 are selected. When it finishes, you are done.
 
 If one template fails, the app tells you why. Click a number that is not done to continue. You do not have to start over.
 

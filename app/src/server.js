@@ -8,7 +8,7 @@ import { finishEventSave, publicError, startJob } from "./runner.js";
 import { refreshFile, setMessage, state } from "./status.js";
 import { currentEventId, eventIdFromUrl, rememberEventId } from "./event-link.js";
 import { activateLicense, licenseStatus, licenseStillHeld, releaseLicense } from "./license.js";
-import { fitVideo, formatMegabytes, shouldFitVideo, videoExtensions } from "./shrink.js";
+import { describeFit, finishedFit, fitAudio, fitVideo, shouldFitAudio, shouldFitVideo, videoExtensions } from "./shrink.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const publicDir = path.join(root, "public");
@@ -29,7 +29,7 @@ function rememberChosen() {
   fs.mkdirSync(uploadsDir, { recursive: true });
   const data = {};
   for (const [kind, item] of Object.entries(chosenFiles)) {
-    data[kind] = { path: item.path, name: item.name, size: item.size };
+    data[kind] = { path: item.path, name: item.name, size: item.size, fitted: Boolean(item.fitted), notice: item.notice || "" };
   }
   fs.writeFileSync(chosenRecord, JSON.stringify(data));
 }
@@ -42,7 +42,13 @@ function restoreChosenFiles() {
         const stat = fs.statSync(item.path);
         const extension = path.extname(item.path).toLowerCase();
         if (!stat.isFile() || stat.size <= 0 || !fileKinds[kind].includes(extension)) continue;
-        chosenFiles[kind] = { path: item.path, name: item.name || path.basename(item.path), size: stat.size };
+        chosenFiles[kind] = {
+          path: item.path,
+          name: item.name || path.basename(item.path),
+          size: stat.size,
+          fitted: Boolean(item.fitted),
+          notice: item.notice || "",
+        };
       }
     } catch {
       // A bad record should not block the file copies below.
@@ -70,6 +76,7 @@ function publicChosen() {
     path: item.path,
     size: item.size,
     fitted: Boolean(item.fitted),
+    notice: item.notice || "",
   }]));
 }
 const fileKinds = {
@@ -176,29 +183,45 @@ const server = http.createServer(async (request, response) => {
       let filePath = picked;
       let size = stat.size;
       let fitted = false;
-      if (shouldFitVideo(extension, size, fileLimits[kind])) {
+      const originalName = path.basename(picked);
+      const reason = describeFit({ name: originalName, extension, size, limitBytes: fileLimits[kind] });
+      if (reason) {
+        state.fileWork = { kind, message: reason };
+        setMessage(reason);
+      }
+      const outputExt = shouldFitAudio(extension, size, fileLimits[kind]) ? ".mp3" : ".mp4";
+      if (shouldFitVideo(extension, size, fileLimits[kind]) || shouldFitAudio(extension, size, fileLimits[kind])) {
         fs.mkdirSync(uploadsDir, { recursive: true });
-        const prepared = await fitVideo({
+        const fit = shouldFitAudio(extension, size, fileLimits[kind]) ? fitAudio : fitVideo;
+        const prepared = await fit({
           inputPath: picked,
           limitBytes: fileLimits[kind],
-          outputPath: path.join(uploadsDir, `${kind}.mp4`),
+          outputPath: path.join(uploadsDir, `${kind}${outputExt}`),
           root,
-          onStatus: setMessage,
+          onStatus: (message) => {
+            state.fileWork = { kind, message };
+            setMessage(message);
+          },
         });
         filePath = prepared.path;
         size = prepared.size;
         fitted = prepared.fitted;
       }
+      state.fileWork = null;
       const tooLarge = fileTooLarge(kind, size);
       if (tooLarge) return sendJson(response, { ok: false, error: tooLarge }, 400);
-      const originalName = path.basename(picked);
-      const name = fitted ? `${path.basename(originalName, path.extname(originalName))}.mp4` : originalName;
-      chosenFiles[kind] = { path: filePath, name, size, fitted };
+      const name = fitted ? `${path.basename(originalName, path.extname(originalName))}${outputExt}` : originalName;
+      const notice = finishedFit({ name: originalName, extension, size: stat.size, limitBytes: fileLimits[kind], outputSize: size });
+      chosenFiles[kind] = { path: filePath, name, size, fitted, notice };
       rememberChosen();
-      if (fitted) setMessage(`Ready. ${name} is an MP4 at ${formatMegabytes(size)} MB.`);
-      return sendJson(response, { ok: true, kind, name, path: filePath, size, fitted });
+      if (notice) setMessage(notice);
+      return sendJson(response, { ok: true, kind, name, path: filePath, size, fitted, notice });
     } catch (error) {
-      if (error?.fit) return sendJson(response, { ok: false, error: error.message }, 400);
+      state.fileWork = null;
+      if (error?.fit) {
+        setMessage(error.message);
+        return sendJson(response, { ok: false, error: error.message }, 400);
+      }
       const message = String(error?.stderr || error?.message || "");
       if (/user canceled|user cancelled|\(-128\)/i.test(message)) return sendJson(response, { ok: false, cancelled: true });
       return sendJson(response, { ok: false, error: "The file window did not open. Try Choose file again." }, 500);

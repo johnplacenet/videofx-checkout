@@ -481,6 +481,13 @@ button.file-pick { padding: 6px 10px; }
   flex-basis: 100%;
 }
 [data-chosen] strong { color: #2c333a; }
+[data-chosen] .file-change {
+  display: block;
+  margin-top: 4px;
+  color: #1a5dab;
+  font-size: 13px;
+  line-height: 1.4;
+}
 [data-chosen] .picked-path {
   color: #66707a;
   font-family: ui-monospace, monospace;
@@ -549,6 +556,9 @@ button.pill.resume:hover { outline: 2px solid #1b6ec2; outline-offset: 1px; }
 .pill.failed, .pill.missing { background: #fde8e8; color: #c0392b; }
 .pill.running { background: #fff4d6; color: #8a6a12; }
 .pill.skipped { opacity: 0.45; }
+.pill-slot.off { opacity: 0.38; }
+.pill-slot:not(.off) .pill.pending { background: #e7f1fb; color: #1a5dab; }
+button.pill.pick { cursor: pointer; }
 .log-wrap { margin-top: 8px; color: #1a5dab; }
 .independent { margin: 18px 0 8px; color: #5c6770; font-size: 13px; line-height: 1.45; }
 .independent a { color: #1a5dab; }

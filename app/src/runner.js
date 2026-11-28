@@ -1,7 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { selectionPlan } from "./selection.js";
-import { allTemplates, findTemplate, FIRST_TEMPLATE, namesMatch, templatesFor } from "./templates.js";
+import { allTemplates, findTemplate, FIRST_TEMPLATE, namesMatch, templatesFor, templatesForSelection } from "./templates.js";
 import { logLine, recordCompleted, refreshFile, resetTemplates, setMessage, setTemplate, state } from "./status.js";
 import { getPage, saveEventChanges, scanTemplateNames, screenshot, updateTemplateOverlay, waitForTemplateList } from "./snappic.js";
 
@@ -79,9 +79,9 @@ export async function runJob(options = {}) {
     await waitForTemplateList(page, { eventId: options.eventId || "" });
   }
 
-  const selected = templatesFor(options.groups);
+  const selected = Array.isArray(options.templateIds) ? templatesForSelection(options.templateIds) : templatesFor(options.groups);
   if (!selected.length) {
-    throw new Error("Choose Paparazzi, Slo Mo Only, or both. No templates were changed.");
+    throw new Error("Choose a whole row, or click the numbers you want. No templates were changed.");
   }
   const selectedNames = new Set(selected.map((template) => template.name));
   const found = await scanTemplateNames(page);

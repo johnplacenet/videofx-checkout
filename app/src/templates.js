@@ -15,6 +15,11 @@ export function allTemplates() {
   return templatesFor(GROUPS.map((group) => group.label));
 }
 
+export function templatesForSelection(templateIds) {
+  const wanted = new Set(Array.isArray(templateIds) ? templateIds : []);
+  return allTemplates().filter((template) => wanted.has(template.id));
+}
+
 export function templatesFor(groups) {
   const wanted = Array.isArray(groups) ? new Set(groups) : new Set(GROUPS.map((group) => group.label));
   const templates = [];

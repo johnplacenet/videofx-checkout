@@ -45,6 +45,43 @@ export function formatMegabytes(size) {
   return (Number(size) / (1024 * 1024)).toFixed(1);
 }
 
+const audioExtensions = new Set([".mp3", ".m4a"]);
+
+export function isAudioExtension(extension) {
+  return audioExtensions.has(String(extension || "").toLowerCase());
+}
+
+export function shouldFitAudio(extension, size, limitBytes) {
+  return isAudioExtension(extension) && Boolean(limitBytes) && size >= limitBytes;
+}
+
+export function describeFit({ name, extension, size, limitBytes }) {
+  const ext = String(extension || "").toLowerCase();
+  const video = isVideoExtension(ext);
+  const audio = isAudioExtension(ext);
+  if ((!video && !audio) || !limitBytes) return "";
+  const tooBig = size >= limitBytes;
+  const wrongVideo = video && ext !== ".mp4";
+  if (!tooBig && !wrongVideo) return "";
+  const amount = formatMegabytes(size);
+  const limit = formatMegabytes(limitBytes);
+  const kind = ext.replace(".", "").toUpperCase();
+  if (wrongVideo && tooBig) return `${name} is a ${kind} and it is ${amount} MB. The limit is ${limit} MB. Making a smaller MP4.`;
+  if (wrongVideo) return `${name} is a ${kind}, not an MP4. Making it an MP4.`;
+  if (video) return `${name} is ${amount} MB. The limit is ${limit} MB. Making a smaller MP4.`;
+  return `${name} is ${amount} MB. The limit is ${limit} MB. Making a smaller MP3.`;
+}
+
+export function finishedFit({ name, extension, size, limitBytes, outputSize }) {
+  const reason = describeFit({ name, extension, size, limitBytes });
+  if (!reason) return "";
+  const amount = formatMegabytes(outputSize);
+  if (isAudioExtension(extension)) return reason.replace("Making a smaller MP3.", `Saved as an MP3 at ${amount} MB.`);
+  return reason
+    .replace("Making a smaller MP4.", `Saved as an MP4 at ${amount} MB.`)
+    .replace("Making it an MP4.", `Saved as an MP4 at ${amount} MB.`);
+}
+
 export async function ensureFfmpeg(root, onStatus) {
   const fileName = process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg";
   const bin = path.join(root, ".ffmpeg", fileName);
@@ -88,6 +125,38 @@ export async function fitVideo({ inputPath, limitBytes, outputPath, root, onStat
     budget = encodeBudget(limitBytes, attempt + 1, lastSize);
   }
   throw fitError("This video could not be made small enough.");
+}
+
+export async function fitAudio({ inputPath, limitBytes, outputPath, root, onStatus }) {
+  const extension = path.extname(inputPath).toLowerCase();
+  const size = fs.statSync(inputPath).size;
+  if (!shouldFitAudio(extension, size, limitBytes)) return { path: inputPath, size, fitted: false };
+  const mp3Path = path.extname(outputPath).toLowerCase() === ".mp3" ? outputPath : `${outputPath}.mp3`;
+  onStatus?.("Making the smaller MP3 now.");
+  const ffmpeg = await ensureFfmpeg(root, onStatus);
+  const duration = await probeDuration(ffmpeg, inputPath);
+  fs.mkdirSync(path.dirname(mp3Path), { recursive: true });
+  let budget = encodeBudget(limitBytes, 1);
+  let lastSize = 0;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    await encodeAudio(ffmpeg, inputPath, mp3Path, Math.floor((budget * 8) / Math.max(duration, 0.1)));
+    lastSize = fs.statSync(mp3Path).size;
+    if (lastSize > 0 && lastSize < limitBytes) return { path: mp3Path, size: lastSize, fitted: true };
+    budget = encodeBudget(limitBytes, attempt + 1, lastSize);
+  }
+  throw fitError("This music could not be made small enough.");
+}
+
+function encodeAudio(ffmpeg, inputPath, outputPath, bitrate) {
+  const audioK = Math.max(16, Math.round(bitrate / 1000));
+  return run(ffmpeg, [
+    "-y", "-nostdin", "-hide_banner", "-i", inputPath,
+    "-vn", "-c:a", "libmp3lame", "-b:a", `${audioK}k`,
+    outputPath,
+  ]).then(({ code }) => {
+    if (code === 0 && fs.existsSync(outputPath)) return;
+    throw fitError("This music could not be made into an MP3.");
+  });
 }
 
 async function canCopy(ffmpeg, inputPath) {

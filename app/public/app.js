@@ -35,6 +35,17 @@ saveEvent.addEventListener("click", async () => {
 
 const chosen = {};
 const groupsOn = { Paparazzi: true, "Slo Mo Only": true };
+const templateSeconds = [10, 9, 8, 7, 6, 5, 4, 3, 2];
+const groupKey = { Paparazzi: "paparazzi", "Slo Mo Only": "slo-mo-only" };
+const selectedIds = new Set(Object.values(groupKey).flatMap((key) => templateSeconds.map((seconds) => `${seconds}-${key}`)));
+
+function idsForGroup(group) {
+  return templateSeconds.map((seconds) => `${seconds}-${groupKey[group]}`);
+}
+
+function syncGroups() {
+  for (const group of Object.keys(groupKey)) groupsOn[group] = idsForGroup(group).some((id) => selectedIds.has(id));
+}
 
 function selectedGroups() {
   return Object.entries(groupsOn).filter(([, on]) => on).map(([name]) => name);
@@ -61,7 +72,7 @@ function timelineSelection() {
 function readyToUpdate() {
   const master = selectedMaster();
   const timeline = timelineSelection();
-  if (!selectedGroups().length || (!master.length && !timeline.start && !timeline.end)) return false;
+  if (!selectedIds.size || (!master.length && !timeline.start && !timeline.end)) return false;
   for (const id of ["overlay", "preview", "soundtrack", "overlayMask"]) {
     if (master.includes(id) && !chosen[id]) return false;
   }
@@ -100,10 +111,13 @@ for (const button of document.querySelectorAll("[data-choose]")) {
       syncChoices();
     }
     button.disabled = true;
+    const slot = document.querySelector(`[data-chosen='${kind}']`);
+    slot.dataset.checking = "1";
+    slot.replaceChildren(document.createTextNode("Checking this file..."));
     const response = await fetch(`/api/choose-file?kind=${encodeURIComponent(kind)}`, { method: "POST" });
     const body = await response.json();
     button.disabled = false;
-    const slot = document.querySelector(`[data-chosen='${kind}']`);
+    delete slot.dataset.checking;
     if (body.cancelled) {
       if (box && !wasChecked) {
         box.checked = false;
@@ -126,6 +140,11 @@ function paintChosen(state) {
     const slot = document.querySelector(`[data-chosen='${kind}']`);
     const item = state.chosenFiles?.[kind];
     if (!slot) continue;
+    if (slot.dataset.checking === "1") {
+      const live = state.fileWork?.kind === kind ? state.fileWork.message : "";
+      if (live) slot.replaceChildren(document.createTextNode(live));
+      continue;
+    }
     if (!item?.name || !item?.path) {
       if (slot.dataset.shown) {
         delete chosen[kind];
@@ -135,14 +154,21 @@ function paintChosen(state) {
       continue;
     }
     chosen[kind] = item.name;
-    if (slot.dataset.shown === item.path) continue;
-    slot.dataset.shown = item.path;
+    const shown = `${item.path}|${item.notice || ""}`;
+    if (slot.dataset.shown === shown) continue;
+    slot.dataset.shown = shown;
     const name = document.createElement("strong");
     name.textContent = item.fitted ? `${item.name} · ${(item.size / (1024 * 1024)).toFixed(1)} MB` : item.name;
     const where = document.createElement("span");
     where.className = "picked-path";
     where.textContent = item.path;
     slot.replaceChildren(name, where);
+    if (item.notice) {
+      const note = document.createElement("span");
+      note.className = "file-change";
+      note.textContent = item.notice;
+      slot.append(note);
+    }
   }
 }
 
@@ -154,6 +180,7 @@ async function start(mode, resumeFrom = "") {
       mode,
       resumeFrom,
       groups: selectedGroups(),
+      templateIds: [...selectedIds],
       selection: {
         master: selectedMaster(),
         resolution: selectedResolution(),
@@ -297,7 +324,7 @@ function render(state) {
   dot.className = `dot ${ready ? "ready" : "missing"}`;
   fileStatus.textContent = ready ? "Ready" : "Choose a file for each checked item";
 
-  const chosenCount = selectedGroups().length * 9;
+  const chosenCount = selectedIds.size;
   const pendingOnly = (state.templates || []).every((template) => !template.status || template.status === "pending");
   const completed = pendingOnly ? 0 : (state.progress?.completed || 0);
   const total = pendingOnly ? chosenCount : (state.progress?.total || chosenCount);
@@ -339,16 +366,16 @@ function render(state) {
   const timeline = timelineSelection();
   const timelinePlaces = [timeline.start ? "Start" : "", timeline.end ? "End" : ""].filter(Boolean);
   const timelineText = timelinePlaces.length ? `Timeline ${timelinePlaces.join(" and ")}` : "";
-  if (!selectedGroups().length) {
-    note.textContent = "Check Paparazzi, Slo Mo Only, or both.";
+  if (!selectedIds.size) {
+    note.textContent = "Check a row, or click the numbers you want.";
   } else if (!master.length && !timelinePlaces.length) {
     note.textContent = "Check Overlay, Soundtrack, or the Timeline uploaded video.";
   } else if (!ready) {
     note.textContent = "Choose the file for each checked item. Recorded timeline clips stay as they are.";
   } else {
     const changing = [...master.map((id) => labels[id]), timelineText].filter(Boolean).join(", ");
-    const groupText = selectedGroups().join(" and ");
-    note.textContent = `Changes ${changing} on ${groupText}. Poster order does not matter.`;
+    const countText = chosenCount === 1 ? "1 template" : `${chosenCount} templates`;
+    note.textContent = `Changes ${changing} on ${countText}. Poster order does not matter.`;
   }
   updateAll.textContent = chosenCount === 18 ? "Update All 18 Overlays" : chosenCount ? `Update ${chosenCount} templates` : "Update templates";
   const templateNote = document.querySelector("#template-note");
@@ -356,7 +383,7 @@ function render(state) {
   const hasRemaining = (state.templates || []).some((template) => (template.status === "failed" || template.status === "pending") && groupsOn[template.group] !== false);
   templateNote.textContent = hasProgress && hasRemaining
     ? "Click a template that is not done to continue from there. Done templates stay as they are."
-    : "Uncheck a group to leave it alone.";
+    : "Check a row for all nine, or click numbers for just those.";
   const failNotice = document.querySelector("#fail-notice");
   const failed = (state.templates || []).filter((template) => template.status === "failed" || template.status === "missing");
   failNotice.hidden = failed.length === 0;
@@ -389,38 +416,57 @@ function render(state) {
     label.className = "group-check";
     const box = document.createElement("input");
     box.type = "checkbox";
-    box.checked = groupsOn[group] !== false;
+    const rowIds = idsForGroup(group);
+    const onCount = rowIds.filter((id) => selectedIds.has(id)).length;
+    box.checked = onCount === rowIds.length;
+    box.indeterminate = onCount > 0 && onCount < rowIds.length;
     box.disabled = Boolean(state.running);
     box.addEventListener("change", () => {
-      groupsOn[group] = box.checked;
+      for (const id of rowIds) {
+        if (box.checked) selectedIds.add(id);
+        else selectedIds.delete(id);
+      }
+      syncGroups();
       refresh();
     });
     label.append(box, document.createTextNode(group));
     title.append(label);
-    section.classList.toggle("off", groupsOn[group] === false);
+    section.classList.toggle("off", onCount === 0);
     section.append(title);
     const pills = document.createElement("div");
     pills.className = "pills";
     for (const item of items) {
       const status = item.status || "pending";
+      const picked = selectedIds.has(item.id);
       const slot = document.createElement("span");
-      slot.className = `pill-slot ${status}`;
+      slot.className = `pill-slot ${status}${picked ? "" : " off"}`;
       const word = document.createElement("span");
       word.className = "pill-word";
       word.textContent = pillWord(status);
-      const resume = canResume(state, item, status);
-      const pill = document.createElement(resume ? "button" : "span");
-      pill.className = `pill ${status}${resume ? " resume" : ""}`;
+      const resume = picked && canResume(state, item, status);
+      const pill = document.createElement(state.running ? "span" : "button");
+      pill.className = `pill ${status}${resume ? " resume" : " pick"}`;
       pill.textContent = String(item.seconds);
       const failedReason = status === "failed" || status === "missing" ? failureReason(item) : "";
       pill.title = failedReason
         ? `${item.name} failed. ${failedReason}`
         : resume
           ? `Continue from ${item.name}. Done templates stay as they are.`
-          : `${item.name}: ${word.textContent || "waiting"}`;
-      if (resume) {
+          : picked
+            ? `${item.name} is included. Click to leave it out.`
+            : `${item.name} is left out. Click to include it.`;
+      if (!state.running) {
         pill.type = "button";
-        pill.addEventListener("click", () => start("update-all", item.name));
+        pill.addEventListener("click", () => {
+          if (resume) {
+            start("update-all", item.name);
+            return;
+          }
+          if (selectedIds.has(item.id)) selectedIds.delete(item.id);
+          else selectedIds.add(item.id);
+          syncGroups();
+          refresh();
+        });
       }
       slot.append(word, pill);
       pills.append(slot);
