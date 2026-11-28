@@ -4,7 +4,7 @@ export LICENSE_API="https://videofx.thecre8iveplace.com"
 export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
 if [ ! -d "/Applications/Google Chrome.app" ] && [ ! -d "$HOME/Applications/Google Chrome.app" ]; then
-  osascript -e 'display dialog "Install Google Chrome, then open Start VideoFX again." buttons {"OK"} default button "OK"'
+  osascript -e 'display dialog "Install Google Chrome, then open MAC - Start VideoFX again." buttons {"OK"} default button "OK"'
   open "https://www.google.com/chrome/"
   exit 1
 fi

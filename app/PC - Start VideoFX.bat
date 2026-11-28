@@ -9,7 +9,7 @@ if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" set "CHROME=1"
 if exist "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" set "CHROME=1"
 if exist "%LocalAppData%\Google\Chrome\Application\chrome.exe" set "CHROME=1"
 if not defined CHROME (
-  echo Install Google Chrome, then open Start VideoFX again.
+  echo Install Google Chrome, then open PC - Start VideoFX again.
   start "" "https://www.google.com/chrome/"
   pause
   exit /b 1
@@ -32,7 +32,7 @@ if not exist "%CD%\node_modules\playwright" (
   echo Installing the app pieces.
   call "%CD%\.node\npm.cmd" install --omit=dev --cache "%CD%\.npm-cache"
   if errorlevel 1 (
-    echo Setup did not finish. Leave this window open and try Start VideoFX again.
+    echo Setup did not finish. Leave this window open and try PC - Start VideoFX again.
     pause
     exit /b 1
   )

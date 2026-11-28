@@ -5,14 +5,14 @@ Google Chrome must be installed on this computer.
 
 Mac
 1. Unzip this folder.
-2. Double-click "Start VideoFX.command".
+2. Double-click "MAC - Start VideoFX".
 3. If macOS says it cannot be opened, right-click that file and choose Open.
 4. Leave the window open. The first open can take a few minutes.
 5. Paste your activation code into Activation.
 
 Windows
 1. Unzip this folder.
-2. Double-click "Start VideoFX.bat".
+2. Double-click "PC - Start VideoFX".
 3. Leave the window open. The first open can take a few minutes.
 4. Paste your activation code into Activation.
 

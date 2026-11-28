@@ -2,7 +2,7 @@ How to use VideoFX automator
 The Creative Place LLC
 
 1. Open the software.
-   On a Mac, unzip this folder and open Start VideoFX. On Windows, unzip and open Start VideoFX. Leave that window open the first time. If this computer is not activated yet, paste your activation code.
+   On a Mac, unzip this folder and open MAC - Start VideoFX. On a PC, unzip and open PC - Start VideoFX. Leave that window open the first time. If this computer is not activated yet, paste your activation code.
 
 2. Click 1, Log in to Snappic.
    It opens the Snappic sign-in page. Enter your Snappic username and password there.

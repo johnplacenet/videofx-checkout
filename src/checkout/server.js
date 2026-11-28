@@ -461,7 +461,7 @@ function successPage(record, preview) {
       </div>
       <ol class="steps">
         <li><span>1</span><div><strong>Save this code.</strong> Take a photo or a screenshot before you leave this page.</div></li>
-        <li><span>2</span><div><strong>Open the app on one computer.</strong> On a Mac, unzip and open Start VideoFX. If macOS blocks it, right-click that file and choose Open. On Windows, unzip and open Start VideoFX. Then paste this code into Activation.</div></li>
+        <li><span>2</span><div><strong>Open the app on one computer.</strong> On a Mac, unzip and open MAC - Start VideoFX. If macOS blocks it, right-click that file and choose Open. On a PC, unzip and open PC - Start VideoFX. Then paste this code into Activation.</div></li>
         <li><span>3</span><div><strong>Moving computers.</strong> Free the code first at <a href="/move">Move to another computer</a>, then activate the next one.</div></li>
       </ol>
       ${preview ? `<p class="note">This sample code does not activate a computer.</p>` : ""}`,
