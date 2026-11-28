@@ -7,3 +7,4 @@ app/.node/
 app/.npm-cache/
 app/.chrome-profile/
 app/uploads/
+app/.ffmpeg/

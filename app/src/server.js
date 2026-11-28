@@ -8,6 +8,7 @@ import { finishEventSave, publicError, startJob } from "./runner.js";
 import { refreshFile, setMessage, state } from "./status.js";
 import { currentEventId, eventIdFromUrl, rememberEventId } from "./event-link.js";
 import { activateLicense, licenseStatus, licenseStillHeld, releaseLicense } from "./license.js";
+import { fitVideo, formatMegabytes, shouldFitVideo, videoExtensions } from "./shrink.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const publicDir = path.join(root, "public");
@@ -64,16 +65,21 @@ function restoreChosenFiles() {
   }
 }
 function publicChosen() {
-  return Object.fromEntries(Object.entries(chosenFiles).map(([kind, item]) => [kind, { name: item.name, path: item.path }]));
+  return Object.fromEntries(Object.entries(chosenFiles).map(([kind, item]) => [kind, {
+    name: item.name,
+    path: item.path,
+    size: item.size,
+    fitted: Boolean(item.fitted),
+  }]));
 }
 const fileKinds = {
-  overlay: [".mp4", ".png", ".apng"],
-  preview: [".mp4"],
+  overlay: [...videoExtensions, ".png", ".apng"],
+  preview: [...videoExtensions],
   soundtrack: [".mp3", ".m4a"],
-  overlayMask: [".png", ".apng", ".jpg", ".jpeg", ".mp4"],
-  timelineVideo: [".mp4"],
-  timelineStart: [".mp4"],
-  timelineEnd: [".mp4"],
+  overlayMask: [".png", ".apng", ".jpg", ".jpeg", ...videoExtensions],
+  timelineVideo: [...videoExtensions],
+  timelineStart: [...videoExtensions],
+  timelineEnd: [...videoExtensions],
 };
 const fileLimits = {
   overlay: 30 * 1024 * 1024,
@@ -84,6 +90,11 @@ const fileLimits = {
   timelineStart: 30 * 1024 * 1024,
   timelineEnd: 30 * 1024 * 1024,
 };
+function wrongFileType(kind) {
+  if (kind === "soundtrack") return "That file needs to be an MP3 or M4A.";
+  if (kind === "overlay" || kind === "overlayMask") return "Choose a video or a picture. A video is saved as an MP4.";
+  return "Choose a video. It will be saved as an MP4.";
+}
 function fileTooLarge(kind, size) {
   const limit = fileLimits[kind];
   if (!limit || size < limit) return "";
@@ -158,16 +169,36 @@ const server = http.createServer(async (request, response) => {
         : await chooseMacFile(prompt);
       const extension = path.extname(picked).toLowerCase();
       if (!extensions.includes(extension)) {
-        return sendJson(response, { ok: false, error: `That file needs to be ${extensions.join(", ")}.` }, 400);
+        return sendJson(response, { ok: false, error: wrongFileType(kind) }, 400);
       }
       const stat = fs.statSync(picked);
       if (!stat.isFile() || stat.size <= 0) return sendJson(response, { ok: false, error: "That file is empty." }, 400);
-      const tooLarge = fileTooLarge(kind, stat.size);
+      let filePath = picked;
+      let size = stat.size;
+      let fitted = false;
+      if (shouldFitVideo(extension, size, fileLimits[kind])) {
+        fs.mkdirSync(uploadsDir, { recursive: true });
+        const prepared = await fitVideo({
+          inputPath: picked,
+          limitBytes: fileLimits[kind],
+          outputPath: path.join(uploadsDir, `${kind}.mp4`),
+          root,
+          onStatus: setMessage,
+        });
+        filePath = prepared.path;
+        size = prepared.size;
+        fitted = prepared.fitted;
+      }
+      const tooLarge = fileTooLarge(kind, size);
       if (tooLarge) return sendJson(response, { ok: false, error: tooLarge }, 400);
-      chosenFiles[kind] = { path: picked, name: path.basename(picked), size: stat.size };
+      const originalName = path.basename(picked);
+      const name = fitted ? `${path.basename(originalName, path.extname(originalName))}.mp4` : originalName;
+      chosenFiles[kind] = { path: filePath, name, size, fitted };
       rememberChosen();
-      return sendJson(response, { ok: true, kind, name: chosenFiles[kind].name, path: picked });
+      if (fitted) setMessage(`Ready. ${name} is an MP4 at ${formatMegabytes(size)} MB.`);
+      return sendJson(response, { ok: true, kind, name, path: filePath, size, fitted });
     } catch (error) {
+      if (error?.fit) return sendJson(response, { ok: false, error: error.message }, 400);
       const message = String(error?.stderr || error?.message || "");
       if (/user canceled|user cancelled|\(-128\)/i.test(message)) return sendJson(response, { ok: false, cancelled: true });
       return sendJson(response, { ok: false, error: "The file window did not open. Try Choose file again." }, 500);

@@ -11,7 +11,7 @@ const folder = "VideoFX Automator";
 function zipEntries(dir, prefix) {
   const entries = [];
   for (const name of fs.readdirSync(dir)) {
-    if (name === "node_modules" || name === ".node" || name === ".npm-cache" || name === ".chrome-profile" || name === "uploads") continue;
+    if (name === "node_modules" || name === ".node" || name === ".npm-cache" || name === ".chrome-profile" || name === "uploads" || name === ".ffmpeg") continue;
     const full = path.join(dir, name);
     const stat = fs.statSync(full);
     const rel = `${prefix}/${name}`;

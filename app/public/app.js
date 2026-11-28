@@ -138,7 +138,7 @@ function paintChosen(state) {
     if (slot.dataset.shown === item.path) continue;
     slot.dataset.shown = item.path;
     const name = document.createElement("strong");
-    name.textContent = item.name;
+    name.textContent = item.fitted ? `${item.name} · ${(item.size / (1024 * 1024)).toFixed(1)} MB` : item.name;
     const where = document.createElement("span");
     where.className = "picked-path";
     where.textContent = item.path;

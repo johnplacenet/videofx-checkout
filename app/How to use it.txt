@@ -19,6 +19,7 @@ The Creative Place LLC
 6. Under Master Settings, upload what you are changing.
    Overlay and Soundtrack are the two most people change. Upload those.
    Preview, Overlay Mask, and Resolution can be changed here too. Most people leave those the same for every event.
+   A video does not have to be an MP4 already. The app saves it as an MP4 and makes it small enough if it is over the limit.
 
 7. Timeline, only if you use one.
    If the final video already has a clip at the end, check End and upload that file. If it has a clip at the start, check Start and upload that file. You can check both. Recorded clips stay as they are.
