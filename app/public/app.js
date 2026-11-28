@@ -43,6 +43,12 @@ function idsForGroup(group) {
   return templateSeconds.map((seconds) => `${seconds}-${groupKey[group]}`);
 }
 
+function templatePickId(item) {
+  if (item?.id) return item.id;
+  const key = groupKey[item?.group];
+  return key ? `${item.seconds}-${key}` : "";
+}
+
 function syncGroups() {
   for (const group of Object.keys(groupKey)) groupsOn[group] = idsForGroup(group).some((id) => selectedIds.has(id));
 }
@@ -214,9 +220,12 @@ function paintElapsed(state) {
   elapsed.textContent = `Elapsed ${formatElapsed(end - state.startedAt)}`;
 }
 
+let latestState = null;
+
 async function refresh() {
   const response = await fetch("/api/status");
   const state = await response.json();
+  latestState = state;
   render(state);
 }
 
@@ -388,6 +397,8 @@ function render(state) {
   const failed = (state.templates || []).filter((template) => template.status === "failed" || template.status === "missing");
   failNotice.hidden = failed.length === 0;
   failNotice.textContent = failed.map((template) => `${template.name} failed. ${failureReason(template)}`).join(" ");
+  const version = document.querySelector("#app-version");
+  if (version && state.version) version.textContent = `Version ${state.version}`;
   const licensed = Boolean(state.license?.active);
   const keyInput = document.querySelector("#license-key");
   document.querySelector("#license-status").textContent = state.license?.message || "Paste the key from the checkout page. It works on this computer only.";
@@ -437,7 +448,8 @@ function render(state) {
     pills.className = "pills";
     for (const item of items) {
       const status = item.status || "pending";
-      const picked = selectedIds.has(item.id);
+      const pickId = templatePickId(item);
+      const picked = Boolean(pickId) && selectedIds.has(pickId);
       const slot = document.createElement("span");
       slot.className = `pill-slot ${status}${picked ? "" : " off"}`;
       const word = document.createElement("span");
@@ -455,17 +467,19 @@ function render(state) {
           : picked
             ? `${item.name} is included. Click to leave it out.`
             : `${item.name} is left out. Click to include it.`;
-      if (!state.running) {
+      if (!state.running && pickId) {
         pill.type = "button";
-        pill.addEventListener("click", () => {
+        pill.addEventListener("pointerdown", (event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
           if (resume) {
             start("update-all", item.name);
             return;
           }
-          if (selectedIds.has(item.id)) selectedIds.delete(item.id);
-          else selectedIds.add(item.id);
+          if (selectedIds.has(pickId)) selectedIds.delete(pickId);
+          else selectedIds.add(pickId);
           syncGroups();
-          refresh();
+          if (latestState) render(latestState);
         });
       }
       slot.append(word, pill);

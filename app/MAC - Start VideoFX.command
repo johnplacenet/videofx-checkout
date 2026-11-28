@@ -9,9 +9,16 @@ if [ ! -d "/Applications/Google Chrome.app" ] && [ ! -d "$HOME/Applications/Goog
   exit 1
 fi
 
+EXPECTED="$(tr -d '[:space:]' < "$PWD/version.txt")"
 if curl -fsS -o /dev/null --max-time 2 "http://127.0.0.1:4177/"; then
-  open "http://127.0.0.1:4177/"
-  exit 0
+  RUNNING="$(curl -fsS --max-time 2 "http://127.0.0.1:4177/api/version" || true)"
+  RUNNING="$(printf '%s' "$RUNNING" | tr -d '[:space:]')"
+  if [ -n "$EXPECTED" ] && [ "$RUNNING" = "$EXPECTED" ]; then
+    open "http://127.0.0.1:4177/"
+    exit 0
+  fi
+  osascript -e 'display dialog "An older VideoFX is still open, so this file did not switch to it. Quit that older window, then open MAC - Start VideoFX again." buttons {"OK"} default button "OK"'
+  exit 1
 fi
 
 NODE_DIR="$PWD/.node"

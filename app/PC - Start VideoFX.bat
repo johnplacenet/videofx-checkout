@@ -1,5 +1,5 @@
 @echo off
-setlocal
+setlocal EnableDelayedExpansion
 cd /d "%~dp0"
 set "LICENSE_API=https://videofx.thecre8iveplace.com"
 set "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1"
@@ -15,10 +15,20 @@ if not defined CHROME (
   exit /b 1
 )
 
+set "EXPECTED="
+for /f "usebackq delims=" %%V in ("%~dp0version.txt") do set "EXPECTED=%%V"
 powershell -NoProfile -Command "try { (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:4177/ -TimeoutSec 2) | Out-Null; exit 0 } catch { exit 1 }"
 if not errorlevel 1 (
-  start "" "http://127.0.0.1:4177/"
-  exit /b 0
+  set "RUNNING="
+  for /f "usebackq delims=" %%V in (`powershell -NoProfile -Command "try { (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:4177/api/version -TimeoutSec 2).Content.Trim() } catch { '' }"`) do set "RUNNING=%%V"
+  if /I "!RUNNING!"=="!EXPECTED!" (
+    start "" "http://127.0.0.1:4177/"
+    exit /b 0
+  )
+  echo An older VideoFX is still open, so this file did not switch to it.
+  echo Quit that older window, then open PC - Start VideoFX again.
+  pause
+  exit /b 1
 )
 
 if not exist "%CD%\.node\node.exe" (

@@ -15,6 +15,13 @@ const publicDir = path.join(root, "public");
 const uploadsDir = path.join(root, "uploads");
 const chosenRecord = path.join(uploadsDir, "chosen.json");
 const port = Number(process.env.PORT || 4177);
+function appVersion() {
+  try {
+    return fs.readFileSync(path.join(root, "version.txt"), "utf8").trim();
+  } catch {
+    return "";
+  }
+}
 const chosenFiles = {};
 const choosePrompts = {
   overlay: "Choose the Overlay file",
@@ -121,7 +128,7 @@ const server = http.createServer(async (request, response) => {
   const url = new URL(request.url || "/", `http://${request.headers.host || "127.0.0.1"}`);
   if (url.pathname === "/api/status") {
     refreshFile();
-    return sendJson(response, { ...state, chosenFiles: publicChosen(), eventId: currentEventId(), license: licenseStatus() });
+    return sendJson(response, { ...state, version: appVersion(), chosenFiles: publicChosen(), eventId: currentEventId(), license: licenseStatus() });
   }
   if (url.pathname === "/api/stop" && request.method === "POST") {
     state.cancelRequested = true;
@@ -291,6 +298,13 @@ const server = http.createServer(async (request, response) => {
       return sendJson(response, { ok: false, error: error.message }, error.statusCode || 400);
     }
   }
+  if (url.pathname === "/api/version") {
+    response.writeHead(200, {
+      "content-type": "text/plain; charset=utf-8",
+      "cache-control": "no-store",
+    });
+    return response.end(appVersion());
+  }
   if (request.method !== "GET" && request.method !== "HEAD") {
     return sendJson(response, { error: "Not found" }, 404);
   }
@@ -307,6 +321,10 @@ const server = http.createServer(async (request, response) => {
     "cache-control": "no-store",
   });
   if (request.method === "HEAD") return response.end();
+  if (path.basename(filePath) === "index.html") {
+    const html = fs.readFileSync(filePath, "utf8").replaceAll("{{APP_VERSION}}", appVersion());
+    return response.end(html);
+  }
   fs.createReadStream(filePath).pipe(response);
 });
 
